@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#100d1b">
+<title>ZOVA - Musique</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100d1b;color:white;
+font-family:Arial,sans-serif;padding:20px 16px 150px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
+.logo{background:#8b5cf6;padding:12px;border-radius:13px}
+h1{font-size:27px;margin:0}
+h2{font-size:20px;margin-top:27px}
+p{color:#b9a9d8}
+input,button,textarea,select{
+border:0;border-radius:12px;padding:13px;font-size:15px}
+input,textarea,select{background:#251d35;color:white;width:100%}
+button{background:#8b5cf6;color:white;cursor:pointer}
+.controls{display:flex;gap:10px;flex-wrap:wrap}
+.song{background:#251d35;padding:13px;border-radius:14px;
+margin:10px 0;display:flex;align-items:center;gap:12px}
+.song .info{flex:1;min-width:0}
+.song strong{display:block;overflow-wrap:anywhere}
+.song small{color:#b9a9d8}
+.song button{padding:10px}
+.cover{width:45px;height:45px;border-radius:10px;
+background:#6343a0;display:grid;place-items:center}
+#player{position:fixed;bottom:0;left:0;right:0;
+background:#251d35;padding:15px 18px 22px;
+border-top:1px solid #49345f}
+#player button{font-size:19px}
+#player audio{width:100%;height:30px}
+#lyrics{white-space:pre-wrap;line-height:1.7}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">🎵</div>
+<div><h1>ZOVA</h1><small>Ta musique. Ton univers.</small></div>
+</header>
+
+<h2>Bienvenue sur ZOVA</h2>
+<p>Retrouve et écoute tes propres musiques.</p>
+
+<h2>Ajouter mes chansons</h2>
+<input type="file" id="files" accept="audio/*" multiple>
+
+<h2>Rechercher</h2>
+<input id="search" placeholder="Rechercher une chanson...">
+
+<h2>Ma bibliothèque</h2>
+<div id="songs"></div>
+
+<h2>Mes playlists</h2>
+<div class="controls">
+<input id="playlistName" placeholder="Nom de la playlist">
+<button onclick="createPlaylist()">Créer</button>
+</div>
+<div id="playlists"></div>
+
+<h2>Mes favoris ❤️</h2>
+<div id="favorites"></div>
+
+<h2>Paroles de la chanson</h2>
+<textarea id="lyricsInput" rows="5"
+placeholder="Ajoute les paroles de ta chanson..."></textarea>
+<div class="controls">
+<button onclick="saveLyrics()">Enregistrer les paroles</button>
+</div>
+<p id="lyrics"></p>
+
+<div id="player">
+<strong id="nowPlaying">Aucune chanson sélectionnée</strong>
+<audio id="audio" controls></audio>
+</div>
+
+<script>
+let tracks=[];
+let favorites=[];
+let playlists=[];
+let current=null;
+const audio=document.getElementById("audio");
+
+document.getElementById("files").onchange=e=>{
+ for(const file of e.target.files){
+  if(!file.type.startsWith("audio/")) continue;
+  tracks.push({
+   id:crypto.randomUUID(),
+   name:file.name.replace(/\.[^/.]+$/,""),
+   file,
+   url:URL.createObjectURL(file),
+   lyrics:""
+  });
+ }
+ render();
+};
+
+function play(id){
+ current=tracks.find(t=>t.id===id);
+ if(!current)return;
+ audio.src=current.url;
+ audio.play();
+ document.getElementById("nowPlaying").textContent=current.name;
+ document.getElementById("lyricsInput").value=current.lyrics;
+ document.getElementById("lyrics").textContent=current.lyrics;
+ if("mediaSession" in navigator){
+  navigator.mediaSession.metadata=new MediaMetadata({
+   title:current.name,artist:"ZOVA",album:"Ma musique"
+  });
+  navigator.mediaSession.setActionHandler("play",()=>audio.play());
+  navigator.mediaSession.setActionHandler("pause",()=>audio.pause());
+  navigator.mediaSession.setActionHandler("nexttrack",next);
+ }
+}
+
+function next(){
+ if(!current||!tracks.length)return;
+ let i=tracks.findIndex(t=>t.id===current.id);
+ play(tracks[(i+1)%tracks.length].id);
+}
+
+function toggleFavorite(id){
+ if(favorites.includes(id))
+  favorites=favorites.filter(x=>x!==id);
+ else favorites.push(id);
+ render();
+}
+
+function createPlaylist(){
+ const name=document.getElementById("playlistName").value.trim();
+ if(!name)return;
+ playlists.push({name,ids:[]});
+ document.getElementById("playlistName").value="";
+ render();
+}
+
+function addToPlaylist(id,index){
+ playlists[index].ids.push(id);
+ render();
+}
+
+function saveLyrics(){
+ if(!current)return alert("Choisis une chanson.");
+ current.lyrics=document.getElementById("lyricsInput").value;
+ document.getElementById("lyrics").textContent=current.lyrics;
+ alert("Paroles enregistrées !");
+}
+
+function songHTML(t){
+ return `<div class="song">
+ <div class="cover">🎵</div>
+ <div class="info"><strong>${escapeHTML(t.name)}</strong>
+ <small>Musique personnelle</small></div>
+ <button onclick="play('${t.id}')">▶</button>
+ <button onclick="toggleFavorite('${t.id}')">
+ ${favorites.includes(t.id)?"❤️":"♡"}</button>
+ <button onclick="choosePlaylist('${t.id}')">＋</button>
+ </div>`;
+}
+
+function choosePlaylist(id){
+ if(!playlists.length)return alert("Crée d'abord une playlist.");
+ const choice=prompt("Numéro de playlist :\n"+
+ playlists.map((p,i)=>(i+1)+". "+p.name).join("\n"));
+ const i=Number(choice)-1;
+ if(Number.isInteger(i)&&playlists[i])addToPlaylist(id,i);
+}
+
+function escapeHTML(s){
+ return s.replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function render(){
+ const q=document.getElementById("search").value.toLowerCase();
+ document.getElementById("songs").innerHTML=
+ tracks.filter(t=>t.name.toLowerCase().includes(q))
+ .map(songHTML).join("")||"<p>Aucune chanson. Ajoute tes musiques !</p>";
+
+ document.getElementById("favorites").innerHTML=
+ tracks.filter(t=>favorites.includes(t.id)).map(songHTML).join("")
+ ||"<p>Aucun favori.</p>";
+
+ document.getElementById("playlists").innerHTML=
+ playlists.map((p,i)=>`<div class="song"><div class="info">
+ <strong>${escapeHTML(p.name)}</strong>
+ <small>${p.ids.length} chanson(s)</small></div>
+ <button onclick="showPlaylist(${i})">Voir</button></div>`).join("");
+}
+
+function showPlaylist(i){
+ const p=playlists[i];
+ document.getElementById("songs").innerHTML=
+ p.ids.map(id=>tracks.find(t=>t.id===id)).filter(Boolean)
+ .map(songHTML).join("")||"<p>Playlist vide</p>";
+}
+
+document.getElementById("search").addEventListener("input",render);
+render();
+</script>
+</body>
+</html>
